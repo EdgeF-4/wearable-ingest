@@ -1,0 +1,14 @@
+{
+  "user_id": "oura-user-001",
+  "event_id": "oura-2026-02-23",
+  "day": "2026-02-23",
+  "sleep": {
+    "bedtime_start": "2026-02-23T23:10:00+00:00",
+    "bedtime_end": "2026-02-24T06:45:00+00:00",
+    "average_hrv": 61,
+    "average_heart_rate": 54
+  },
+  "daily_activity": {
+    "steps": 9120
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "userId": "garmin-user-001",
+  "summaryId": "garmin-2026-02-23",
+  "calendarDate": "2026-02-23",
+  "sleep": {
+    "startTimeInSeconds": 1740351000,
+    "durationInSeconds": 27180
+  },
+  "hrv": {
+    "lastNightAvgMillis": 58
+  },
+  "restingHeartRateInBeatsPerMinute": 52,
+  "steps": 8423
+}
