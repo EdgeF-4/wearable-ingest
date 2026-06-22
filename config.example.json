@@ -1,0 +1,28 @@
+{
+  "database": {
+    "backend": "sqlite",
+    "path": "data/wearable.db",
+    "dsn": "postgresql://wearable:CHANGE_ME@localhost:5432/wearable"
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8080
+  },
+  "providers": {
+    "garmin": {
+      "client_id": "REPLACE_ME",
+      "client_secret": "REPLACE_ME",
+      "webhook_secret": "REPLACE_ME"
+    },
+    "oura": {
+      "client_id": "REPLACE_ME",
+      "client_secret": "REPLACE_ME",
+      "webhook_secret": "REPLACE_ME"
+    },
+    "whoop": {
+      "client_id": "REPLACE_ME",
+      "client_secret": "REPLACE_ME",
+      "webhook_secret": "REPLACE_ME"
+    }
+  }
+}

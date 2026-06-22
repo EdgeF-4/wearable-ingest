@@ -1,0 +1,49 @@
+# Local, offline demo stack: Postgres plus the webhook receiver and the worker.
+#
+# The Postgres password below is a throwaway credential for this local demo only.
+# Real provider OAuth tokens and webhook secrets never live here; they go in
+# config.json (git-ignored, chmod 600).
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: wearable
+      POSTGRES_PASSWORD: wearable
+      POSTGRES_DB: wearable
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wearable -d wearable"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build: .
+    command: ["python", "-m", "wearable_ingest", "web"]
+    environment:
+      WEARABLE_INGEST_BACKEND: postgres
+      WEARABLE_INGEST_DSN: postgresql://wearable:wearable@db:5432/wearable
+      WEARABLE_INGEST_HOST: 0.0.0.0
+      WEARABLE_INGEST_PORT: "8080"
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build: .
+    command: ["python", "-m", "wearable_ingest", "worker"]
+    environment:
+      WEARABLE_INGEST_BACKEND: postgres
+      WEARABLE_INGEST_DSN: postgresql://wearable:wearable@db:5432/wearable
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
