@@ -33,6 +33,18 @@ _METRIC_COLS = (
 )
 
 
+def _json_safe(value):
+    """Make a column value JSON-serializable.
+
+    SQLite stores timestamps as text and returns strings; Postgres returns
+    ``datetime`` objects for its ``timestamptz`` columns. Coercing here keeps the
+    read endpoint's output identical across both backends.
+    """
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return value
+
+
 class Store:
     """Backend-neutral operations shared by every store.
 
@@ -184,7 +196,10 @@ class Store:
         with self._txn() as cur:
             cur.execute(sql, params)
             rows = cur.fetchall()
-        return [dict(zip(_METRIC_COLS, row)) for row in rows]
+        return [
+            {col: _json_safe(val) for col, val in zip(_METRIC_COLS, row)}
+            for row in rows
+        ]
 
     def count_metrics(
         self,

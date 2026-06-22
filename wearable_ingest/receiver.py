@@ -92,8 +92,22 @@ class _Handler(BaseHTTPRequestHandler):
         )
 
     def _read_metrics(self, query: dict) -> None:
-        # The read endpoint is implemented in P4.
-        return self._send_json(404, {"error": "not found"})
+        provider = query.get("provider", [None])[0]
+        external_user_id = query.get("external_user_id", [None])[0]
+        metric_type = query.get("metric_type", [None])[0]
+        try:
+            limit = int(query.get("limit", ["1000"])[0])
+        except ValueError:
+            limit = 1000
+        limit = max(1, min(limit, 10000))
+
+        rows = self.store.read_metrics(
+            provider=provider,
+            external_user_id=external_user_id,
+            metric_type=metric_type,
+            limit=limit,
+        )
+        return self._send_json(200, {"count": len(rows), "metrics": rows})
 
 
 def make_server(store: Store, host: str = "127.0.0.1", port: int = 8080) -> ThreadingHTTPServer:
