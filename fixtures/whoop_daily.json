@@ -1,0 +1,16 @@
+{
+  "user_id": "whoop-user-001",
+  "id": "whoop-2026-02-23",
+  "type": "daily_summary",
+  "sleep": {
+    "start": "2026-02-23T23:30:00.000Z",
+    "end": "2026-02-24T07:05:00.000Z"
+  },
+  "recovery": {
+    "hrv_rmssd_milli": 63.5,
+    "resting_heart_rate": 50
+  },
+  "workout": {
+    "steps": 7600
+  }
+}
