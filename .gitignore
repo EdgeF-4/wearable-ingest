@@ -1,0 +1,23 @@
+# Secrets and local config (never commit real tokens)
+config.json
+*.pem
+*.key
+
+# Local data / databases
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# OS / editor
+.DS_Store
+*.swp
