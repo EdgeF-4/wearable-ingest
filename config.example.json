@@ -2,7 +2,7 @@
   "database": {
     "backend": "sqlite",
     "path": "data/wearable.db",
-    "dsn": "postgresql://wearable:CHANGE_ME@localhost:5432/wearable"
+    "dsn": null
   },
   "server": {
     "host": "127.0.0.1",

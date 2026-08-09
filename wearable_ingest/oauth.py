@@ -23,8 +23,8 @@ def authorize_url(provider: str, state: str = "demo-state") -> dict:
 def exchange_code(provider: str, code: str) -> dict:
     return {
         "provider": provider,
-        "access_token": "stub-access-token",
-        "refresh_token": "stub-refresh-token",
+        "access_token": "stub",
+        "refresh_token": "stub",
         "token_type": "bearer",
         "expires_in": 3600,
         "received_code": code,

@@ -1,202 +1,206 @@
+<div align="center">
+
 # wearable-ingest
 
-I built this as a small, reusable service for pulling health data out of wearable
-providers (Garmin, Oura, Whoop) and landing it in one normalized shape I can
-actually query. It is the ingestion layer I wanted for my own multi-wearable
-health tracking, written so it would also drop into a health or wellness product
-without much fuss.
+**Ack-fast, durable, idempotent webhook ingestion for Garmin, Oura, and Whoop data.**
 
-The whole thing runs offline against mock provider payloads. There is no real
-OAuth and no outbound network. The interesting part is the ingestion path, and
-that path is the same whether the payloads are fixtures or the real thing.
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB)
+![Core dependencies](https://img.shields.io/badge/core%20dependencies-none-22c55e)
+![License](https://img.shields.io/badge/license-MIT-blue)
+
+</div>
+
+`wearable-ingest` accepts provider webhooks, acknowledges them before doing
+expensive work, and normalizes health measurements into one queryable schema.
+Accepted deliveries live in a durable database queue, and repeated provider
+events cannot duplicate metrics.
+
+The repository runs end to end with synthetic payloads. The SQLite path uses
+only the Python standard library, requires no account or key, and makes the
+delivery guarantees easy to test locally.
+
+## Why it exists
+
+Wearable providers retry webhooks. A receiver that normalizes data inside the
+request risks timeouts; a worker without a durable dedupe key risks counting the
+same sleep session or step total twice.
+
+This service separates those concerns:
+
+- **Acknowledge fast:** validate, enqueue, and return `200` on the request path.
+- **Process durably:** workers claim database-backed jobs outside the request.
+- **Deduplicate atomically:** `(provider, event_id)` is the processed-event key.
+- **Normalize once:** Garmin, Oura, and Whoop become the same metric rows.
+- **Stay inspectable:** a small HTTP read API exposes the normalized result.
 
 ## What it does
 
-- Accepts provider webhooks on an **ack-fast** endpoint that returns `200`
-  immediately and never blocks the provider on processing.
-- Buffers every accepted delivery in a **durable queue** in the database, so
-  nothing important lives only in memory.
-- Processes deliveries with a worker that is **idempotent**: it dedupes on the
-  provider's event id, so a redelivered event never double-counts.
-- **Normalizes** each provider's payload into one common schema (sleep, HRV,
-  heart rate, steps) and writes it to Postgres.
-- Exposes a tiny read endpoint to pull the normalized metrics back out.
-
-## Why ack-fast and idempotency matter
-
-These two properties are the whole reason this is a service and not a script.
-
-**Ack-fast.** Providers treat your webhook endpoint as a dumb mailbox. If it is
-slow, they time out and retry; if it stays slow or errors, some of them disable
-the subscription entirely. The moment you do real work (parse, normalize, write
-to a database) on the request thread, you have tied the provider's patience to
-your database's worst day. So the receiver here does the minimum: validate the
-body, pull out the user id and event id, write one row to a queue, return `200`.
-Everything expensive happens later, on a worker, off the request path. The
-provider sees a fast, boring endpoint, which is exactly what it wants.
-
-**Idempotency.** Because providers retry, and because at-least-once delivery is
-the norm, the same event will arrive more than once. If processing is not
-idempotent, every retry inflates the data: a night of sleep counted twice, step
-totals that drift. The fix is to make the dedupe key explicit. Here it is
-`(provider, event_id)`, enforced by a primary key on a `processed_events` table.
-The worker marks an event processed and writes its metrics in a single
-transaction, so a redelivery is a clean no-op and the numbers stay stable no
-matter how many times an event shows up.
-
-Put together: the provider gets a fast endpoint, and I get data that does not
-double-count when the provider inevitably resends.
-
-## Architecture
-
 ```mermaid
 flowchart LR
-    P["Provider<br/>Garmin / Oura / Whoop"] -->|POST webhook| R["Receiver<br/>validate + enqueue"]
-    R -->|200 immediately| P
-    R --> Q[("ingest_queue<br/>durable")]
-    Q --> W["Worker<br/>claim, dedupe, normalize"]
-    W --> D[("processed_events<br/>dedupe key")]
-    W --> M[("metrics<br/>common schema")]
-    M --> A["GET /metrics"]
+    P[Garmin / Oura / Whoop] -->|POST webhook| R[Receiver]
+    R -->|200 accepted| P
+    R --> Q[(Durable queue)]
+    Q --> W[Worker]
+    W --> D[(Processed-event dedupe)]
+    W --> M[(Normalized metrics)]
+    M --> A[GET /metrics]
 ```
 
-The receiver and the worker are separate processes that share the database. The
-queue is the seam between them, which is what keeps the receiver fast and lets
-the worker be restarted, scaled, or crash without losing accepted deliveries.
-
-## Webhook flow
-
-```mermaid
-sequenceDiagram
-    participant Pr as Provider
-    participant Rc as Receiver
-    participant Q as Queue (DB)
-    participant Wk as Worker
-    participant DB as metrics + processed_events
-
-    Pr->>Rc: POST /webhooks/{provider}
-    Rc->>Q: INSERT pending (provider, event_id, payload)
-    Rc-->>Pr: 200 accepted
-    Note over Pr,Rc: Provider is done. No processing on this path.
-    loop drain queue
-        Wk->>Q: claim oldest pending, move to processing
-        Wk->>DB: INSERT processed_events ON CONFLICT DO NOTHING
-        alt new event
-            Wk->>DB: INSERT normalized metrics
-        else duplicate redelivery
-            Note over Wk,DB: skip writes, idempotent no-op
-        end
-        Wk->>Q: mark done
-    end
-```
-
-## The common schema
-
-Every provider payload is reduced to a list of measurements. One row is one
-measurement of one type, attributed to a provider, a user, and the source event.
-
-| Field              | Meaning                                        |
-| ------------------ | ---------------------------------------------- |
-| `provider`         | `garmin`, `oura`, or `whoop`                   |
-| `external_user_id` | the provider's user id                         |
-| `event_id`         | the provider's event id (the dedupe key)       |
-| `metric_type`      | `sleep`, `hrv`, `heart_rate`, or `steps`       |
-| `start_time`       | ISO-8601 UTC                                   |
-| `end_time`         | ISO-8601 UTC, or null for instantaneous values |
-| `value`            | numeric measurement                            |
-| `unit`             | `minutes`, `ms`, `bpm`, or `count`             |
-
-Storing one row per measurement keeps queries uniform: I never have to remember
-which provider a row came from to read it.
+The receiver and worker are separate processes over the same store. SQLite is
+the zero-dependency local default; Postgres adds concurrent worker claims with
+`FOR UPDATE SKIP LOCKED` for deployed stacks.
 
 ## Quickstart
 
-### Run the tests (no dependencies)
-
-The core service and its tests use only the Python standard library, so the
-suite runs on a fresh checkout with nothing installed:
+Requirements: Python 3.10+.
 
 ```bash
+git clone https://github.com/EdgeF-4/wearable-ingest.git
+cd wearable-ingest
 python3 -m unittest discover -s tests -t .
 ```
 
-The tests prove the three properties that matter: the receiver returns before
-any processing happens, redelivering an event keeps counts stable, and each
-provider normalizes correctly.
+The offline suite drives real HTTP requests through the receiver, proves the
+response returns before processing, redelivers identical events, drains the
+worker, and verifies the normalized read API.
 
-### Run it locally (SQLite)
+## One clear example
 
-No configuration is required; the default backend is a local SQLite file.
+Start the worker and receiver in separate terminals. With no configuration,
+both share `data/wearable.db`:
 
 ```bash
-# terminal 1: the worker
+# terminal 1
 python3 -m wearable_ingest worker
-
-# terminal 2: the receiver
-python3 -m wearable_ingest web
-
-# terminal 3: send a mock delivery, then read it back
-curl -sX POST http://localhost:8080/webhooks/oura \
-  -H 'Content-Type: application/json' --data @fixtures/oura_daily.json
-curl -s 'http://localhost:8080/metrics?provider=oura'
 ```
 
-To set real provider values, copy the example config and lock it down. It is
-git-ignored on purpose:
+```bash
+# terminal 2
+python3 -m wearable_ingest web
+```
+
+Post the bundled Oura delivery, then read back only its normalized metrics:
+
+```bash
+curl -sX POST http://127.0.0.1:8080/webhooks/oura \
+  -H 'content-type: application/json' \
+  --data @fixtures/oura_daily.json
+
+curl -s 'http://127.0.0.1:8080/metrics?external_user_id=oura-user-001'
+```
+
+The receiver responds immediately:
+
+```json
+{
+  "status": "accepted",
+  "provider": "oura",
+  "event_id": "oura-2026-02-23",
+  "external_user_id": "oura-user-001"
+}
+```
+
+After the worker drains the queue, the read endpoint returns four rows—sleep,
+HRV, heart rate, and steps—in the common schema. Post the same fixture again and
+the metric count stays at four.
+
+## Architecture
+
+The receiver writes through a small store interface and never calls a provider
+normalizer. The worker claims queued rows, normalizes their payloads, and asks
+the same store to commit the processed-event key and metric rows together. That
+boundary keeps SQLite and Postgres behavior aligned while allowing Postgres to
+use concurrent, lock-safe claims. See [ARCHITECTURE.md](ARCHITECTURE.md) for the
+transaction boundaries and deployment model.
+
+## Common schema
+
+One row is one measurement from one source event:
+
+| Field | Meaning |
+| --- | --- |
+| `provider` | `garmin`, `oura`, or `whoop` |
+| `external_user_id` | User identifier from the provider |
+| `event_id` | Provider event identifier and dedupe key |
+| `metric_type` | `sleep`, `hrv`, `heart_rate`, or `steps` |
+| `start_time` | ISO-8601 UTC start |
+| `end_time` | ISO-8601 UTC end, or `null` |
+| `value` | Numeric measurement |
+| `unit` | `minutes`, `ms`, `bpm`, or `count` |
+
+Uniform rows keep downstream queries independent of each provider's payload
+shape while preserving the source and event needed for traceability.
+
+## Delivery guarantees
+
+**Ack-fast request path.** The webhook handler parses the body, identifies the
+user and event, inserts one queue row, and returns. It does not normalize or
+write metrics.
+
+**At-least-once safe processing.** The worker claims a queued delivery and
+inserts its processed-event key and normalized metrics in one transaction. A
+redelivery hits the existing key and becomes a no-op.
+
+**Crash recovery.** Queue state is stored in the database. On restart, the
+worker resets abandoned in-flight jobs before polling again.
+
+## Run with Docker
+
+```bash
+docker compose up --build
+```
+
+Compose starts Postgres, the receiver on port `8080`, and a worker. The checked-in
+defaults are for local evaluation only. Override the demo database password by
+setting `WEARABLE_DB_PASSWORD` before startup.
+
+## API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/webhooks/{provider}` | Validate and enqueue a delivery |
+| `GET` | `/metrics` | Read metrics with optional filters |
+| `GET` | `/connect/{provider}` | Offline OAuth connect stub |
+| `GET` | `/oauth/{provider}/callback` | Offline token-exchange stub |
+| `GET` | `/healthz` | Process health check |
+
+`GET /metrics` accepts `provider`, `external_user_id`, `metric_type`, and
+`limit` query parameters.
+
+## Configuration
+
+No file is required for SQLite. To customize the database, server, or provider
+settings:
 
 ```bash
 cp config.example.json config.json
 chmod 600 config.json
 ```
 
-### Run the full stack with Docker (Postgres)
+`config.json` is ignored by Git. Keep real provider credentials in that local
+file. The committed fixtures are synthetic, OAuth is intentionally stubbed,
+and the default service makes no outbound network calls.
+
+## Tests
 
 ```bash
-docker compose up --build
+python3 -m unittest discover -s tests -t .
 ```
 
-This brings up Postgres, the receiver on port `8080`, and the worker. The same
-`curl` calls above work against it. The Postgres password in `docker-compose.yml`
-is a throwaway local-demo value; real provider values stay in `config.json`.
-
-## API
-
-| Method | Path                          | Purpose                                   |
-| ------ | ----------------------------- | ----------------------------------------- |
-| `POST` | `/webhooks/{provider}`        | ack-fast webhook intake (returns `200`)   |
-| `GET`  | `/metrics`                    | read normalized metrics (filterable)      |
-| `GET`  | `/connect/{provider}`         | OAuth connect stub (no network)           |
-| `GET`  | `/oauth/{provider}/callback`  | OAuth token-exchange stub (no network)    |
-| `GET`  | `/healthz`                    | health check                              |
-
-`GET /metrics` accepts `provider`, `external_user_id`, `metric_type`, and
-`limit` query parameters.
+The suite covers ack-fast behavior, durable queue processing, replay
+idempotency, all three provider normalizers, read filters, and the Postgres
+dialect. It runs offline without a database container.
 
 ## Project layout
 
+```text
+wearable_ingest/   receiver, worker, stores, schema, and provider normalizers
+fixtures/          synthetic Garmin, Oura, and Whoop deliveries
+sql/               Postgres schema
+tests/             offline HTTP and queue behavior tests
+config.example.json
+docker-compose.yml
 ```
-wearable_ingest/
-  receiver.py        ack-fast HTTP receiver and the read endpoint
-  worker.py          durable-queue worker
-  store.py           SQLite store, durable queue, and the dedupe primitive
-  store_postgres.py  Postgres backend (FOR UPDATE SKIP LOCKED)
-  normalize.py       normalization entry point
-  providers/         per-provider readers and normalizers
-  schema.py          the NormalizedMetric common schema
-  oauth.py           offline OAuth connect stubs
-fixtures/            synthetic provider payloads
-sql/schema.sql       Postgres schema
-tests/               offline test suite
-```
-
-## Scope and data
-
-This is an ingestion service built around mock payloads. OAuth is stubbed, so
-there is no token exchange and no outbound network. All fixtures are synthetic;
-no real personal health data is included. The parts that are genuinely hard to
-get right (fast intake, durability, idempotency, a clean normalized schema) are
-the parts that are real here, and they are the same regardless of which
-providers you wire up for production.
 
 ## License
 

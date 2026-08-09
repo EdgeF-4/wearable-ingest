@@ -9,7 +9,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: wearable
-      POSTGRES_PASSWORD: wearable
+      POSTGRES_PASSWORD: ${WEARABLE_DB_PASSWORD:-wearable}
       POSTGRES_DB: wearable
     ports:
       - "5432:5432"
@@ -26,7 +26,7 @@ services:
     command: ["python", "-m", "wearable_ingest", "web"]
     environment:
       WEARABLE_INGEST_BACKEND: postgres
-      WEARABLE_INGEST_DSN: postgresql://wearable:wearable@db:5432/wearable
+      WEARABLE_INGEST_DSN: postgresql://wearable:${WEARABLE_DB_PASSWORD:-wearable}@db:5432/wearable
       WEARABLE_INGEST_HOST: 0.0.0.0
       WEARABLE_INGEST_PORT: "8080"
     ports:
@@ -40,7 +40,7 @@ services:
     command: ["python", "-m", "wearable_ingest", "worker"]
     environment:
       WEARABLE_INGEST_BACKEND: postgres
-      WEARABLE_INGEST_DSN: postgresql://wearable:wearable@db:5432/wearable
+      WEARABLE_INGEST_DSN: postgresql://wearable:${WEARABLE_DB_PASSWORD:-wearable}@db:5432/wearable
     depends_on:
       db:
         condition: service_healthy
