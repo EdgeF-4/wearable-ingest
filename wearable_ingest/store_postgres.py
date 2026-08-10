@@ -3,8 +3,8 @@
 Used by docker-compose. The queue and dedupe logic is inherited from ``Store``;
 this backend supplies the connection, the dialect details (``%s`` placeholders,
 ``now()``), schema creation from ``sql/schema.sql``, and a concurrency-safe
-``claim_next`` using ``FOR UPDATE SKIP LOCKED`` so multiple workers never grab
-the same job.
+``claim_next`` using ``FOR UPDATE SKIP LOCKED`` so concurrent claim transactions
+do not select the same pending job.
 
 psycopg2 is imported lazily inside ``__init__`` so this module imports fine even
 where the driver is not installed (for example, the SQLite-only test run).
@@ -53,7 +53,20 @@ class PostgresStore(Store):
         with open(_SCHEMA_PATH, "r", encoding="utf-8") as handle:
             ddl = handle.read()
         with self._txn() as cur:
+            # Web and worker start together in Compose. Serialize their DDL so
+            # two CREATE IF NOT EXISTS statements cannot race in the catalogs.
+            cur.execute(
+                "SELECT pg_advisory_xact_lock(hashtext('wearable_ingest_schema'))"
+            )
             cur.execute(ddl)
+
+    def close(self) -> None:
+        connection = getattr(self, "_conn", None)
+        if connection is None:
+            return
+        with self._lock:
+            connection.close()
+            self._conn = None
 
     def claim_next(self) -> Optional[dict]:
         # One atomic statement: pick the oldest pending row that no other worker

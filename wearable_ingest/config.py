@@ -1,9 +1,9 @@
 """Configuration loading.
 
 Configuration comes from a JSON file (default ``config.json``) plus a few
-environment overrides. Real secrets (provider client secrets, webhook signing
-secrets) belong in ``config.json``, which is git-ignored and should be
-``chmod 600``. Copy ``config.example.json`` to ``config.json`` to start.
+environment overrides. This fixture-only service does not consume provider
+credentials. Copy ``config.example.json`` to ``config.json`` to change the
+local database or bind address.
 """
 
 from __future__ import annotations
@@ -47,8 +47,12 @@ def load_config(path: Optional[str] = None) -> Config:
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8") as handle:
             raw = json.load(handle)
+    if not isinstance(raw, dict):
+        raise ValueError("config root must be a JSON object")
 
     db = raw.get("database", {})
+    if not isinstance(db, dict):
+        raise ValueError("config database must be a JSON object")
     database = DatabaseConfig(
         backend=os.environ.get("WEARABLE_INGEST_BACKEND", db.get("backend", "sqlite")),
         path=db.get("path", "data/wearable.db"),
@@ -56,9 +60,21 @@ def load_config(path: Optional[str] = None) -> Config:
     )
 
     srv = raw.get("server", {})
+    if not isinstance(srv, dict):
+        raise ValueError("config server must be a JSON object")
+    raw_port = os.environ.get("WEARABLE_INGEST_PORT", srv.get("port", 8080))
+    try:
+        port = int(raw_port)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("configured receiver port must be an integer") from exc
+    if not 1 <= port <= 65535:
+        raise ValueError("configured receiver port must be from 1 through 65535")
     server = ServerConfig(
         host=os.environ.get("WEARABLE_INGEST_HOST", srv.get("host", "127.0.0.1")),
-        port=int(os.environ.get("WEARABLE_INGEST_PORT", srv.get("port", 8080))),
+        port=port,
     )
 
-    return Config(database=database, server=server, providers=raw.get("providers", {}))
+    provider_config = raw.get("providers", {})
+    if not isinstance(provider_config, dict):
+        raise ValueError("config providers must be a JSON object")
+    return Config(database=database, server=server, providers=provider_config)

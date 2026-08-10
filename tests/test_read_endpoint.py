@@ -75,6 +75,14 @@ class TestPostgresDialect(unittest.TestCase):
         self.assertIn("claim_next", PostgresStore.__dict__)
         self.assertIn("ensure_schema", PostgresStore.__dict__)
 
+    def test_schema_creation_is_serialized_for_parallel_services(self):
+        import inspect
+
+        from wearable_ingest.store_postgres import PostgresStore
+
+        source = inspect.getsource(PostgresStore.ensure_schema)
+        self.assertIn("pg_advisory_xact_lock", source)
+
 
 if __name__ == "__main__":
     unittest.main()

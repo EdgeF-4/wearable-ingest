@@ -1,8 +1,7 @@
-"""Garmin payload reader and normalizer.
+"""Reader for the project's synthetic Garmin-shaped fixture.
 
-Garmin posts daily summaries keyed by ``userId`` and ``summaryId``, with sleep
-expressed as an epoch start plus a duration in seconds, HRV in milliseconds, a
-resting heart rate, and a step count.
+This compact daily-summary shape is an internal demo contract, not a claim
+about a current official provider webhook schema.
 """
 
 from __future__ import annotations

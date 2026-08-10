@@ -1,8 +1,7 @@
-"""Oura payload reader and normalizer.
+"""Reader for the project's synthetic Oura-shaped fixture.
 
-Oura posts daily summaries keyed by ``user_id`` and ``event_id``, with sleep as
-ISO bedtime start/end plus average HRV and average heart rate, and steps under a
-daily activity block.
+This compact daily-summary shape is an internal demo contract, not a claim
+about a current official provider webhook schema.
 """
 
 from __future__ import annotations

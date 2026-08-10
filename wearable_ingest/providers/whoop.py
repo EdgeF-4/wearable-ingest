@@ -1,9 +1,7 @@
-"""Whoop payload reader and normalizer.
+"""Reader for the project's synthetic Whoop-shaped fixture.
 
-Whoop posts daily summaries keyed by ``user_id`` and ``id``, with sleep as ISO
-start/end (trailing ``Z``), HRV as RMSSD in milliseconds and a resting heart
-rate under recovery, and steps under a workout block. The calendar day is taken
-from the sleep start.
+This compact daily-summary shape is an internal demo contract, not a claim
+about a current official provider webhook schema.
 """
 
 from __future__ import annotations

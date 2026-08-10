@@ -1,4 +1,6 @@
 # The core service and its test suite use only the Python standard library.
 # The single dependency below is needed only for the optional Postgres backend
-# (used by docker-compose). With the default SQLite backend you need nothing here.
-psycopg2-binary==2.9.9
+# (used by docker-compose). It is exact-pinned for reproducible builds and was
+# the current package-index release when reviewed on 2026-08-10. With the
+# default SQLite backend you need nothing here.
+psycopg2-binary==2.9.12

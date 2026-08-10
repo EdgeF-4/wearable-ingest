@@ -25,7 +25,11 @@ def process_one(store: Store) -> bool:
         metrics = normalize_payload(job["provider"], payload)
         store.process_event(job, metrics)
     except Exception as exc:  # noqa: BLE001 - record and move on
-        store.mark_failed(job["id"], repr(exc))
+        store.mark_failed(
+            job["id"],
+            f"{type(exc).__name__}: {exc}. "
+            "Next: fix the fixture payload or its provider adapter, then redeliver the event.",
+        )
         raise
     return True
 

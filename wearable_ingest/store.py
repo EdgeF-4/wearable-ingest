@@ -62,6 +62,10 @@ class Store:
     def ensure_schema(self) -> None:  # pragma: no cover - overridden by subclasses
         raise NotImplementedError
 
+    def close(self) -> None:
+        """Release backend resources."""
+        return None
+
     # -- queue ---------------------------------------------------------------
 
     def enqueue(self, provider: str, event_id: str, payload: dict) -> int:
@@ -292,6 +296,20 @@ class SqliteStore(Store):
         with self._lock:
             self._conn.executescript(_SQLITE_SCHEMA)
             self._conn.commit()
+
+    def close(self) -> None:
+        connection = getattr(self, "_conn", None)
+        if connection is None:
+            return
+        with self._lock:
+            connection.close()
+            self._conn = None
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
 
 
 def open_store(config: Config) -> Store:

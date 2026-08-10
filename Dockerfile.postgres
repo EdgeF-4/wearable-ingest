@@ -1,0 +1,9 @@
+# Supported Postgres major on Alpine, pinned to the current reviewed digest.
+FROM postgres:16-alpine@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
+
+# Compose starts the database as its existing unprivileged account, so the
+# root-only privilege-drop helper is unreachable and unnecessary. Removing it
+# also removes its statically linked, vulnerable Go runtime from the image.
+RUN rm /usr/local/bin/gosu
+
+USER 70:70

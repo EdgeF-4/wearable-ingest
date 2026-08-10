@@ -1,0 +1,13 @@
+.git
+.github
+.venv
+__pycache__
+*.pyc
+*.db
+*.sqlite
+*.sqlite3
+*.pem
+*.key
+config.json
+data
+tests

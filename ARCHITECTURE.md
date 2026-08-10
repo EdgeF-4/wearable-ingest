@@ -4,10 +4,10 @@ This service ingests health data from wearable providers (Garmin, Oura, Whoop),
 normalizes it into one common schema, and stores it. It is built around two
 properties that matter for any webhook integration with a third party:
 
-- **Ack-fast.** The webhook endpoint does the smallest possible amount of work
-  (validate, enqueue, return `200`) and never blocks the provider on database
-  writes or normalization. Providers retry or disable webhooks that are slow or
-  flaky, so the receiving path must stay fast and predictable.
+- **Small acknowledgement path.** The webhook endpoint validates a bounded JSON
+  body, enqueues it durably, and then returns `200`. Normalization and metric
+  writes stay off the request thread. The acknowledgement still depends on the
+  queue database.
 - **Idempotent.** Providers redeliver events (retries, replays, at-least-once
   delivery). Processing dedupes on the provider's event id, so a redelivered
   event never double-counts.
@@ -16,7 +16,7 @@ properties that matter for any webhook integration with a third party:
 
 ```
                  +-------------------+
- provider  --->  |  webhook receiver |  (1) validate + enqueue, return 200 fast
+ provider  --->  |  webhook receiver |  (1) validate + enqueue, then return 200
  (Garmin/        |   (http.server)   |
   Oura/Whoop)    +---------+---------+
                            |
@@ -55,8 +55,8 @@ properties that matter for any webhook integration with a third party:
 
 3. **Worker** (`worker.py`). Claims a pending row, then in a single transaction
    dedupes the event and writes the normalized metrics. Claiming uses
-   `FOR UPDATE SKIP LOCKED` on Postgres so multiple workers never grab the same
-   row.
+   `FOR UPDATE SKIP LOCKED` on Postgres so concurrent claims do not select the
+   same pending row.
 
 4. **Read endpoint** (`receiver.py`, `GET /metrics`). Returns normalized rows
    filtered by user, provider, or metric type.
@@ -109,8 +109,8 @@ connection and a couple of dialect details differ.
 
 ## What is in scope
 
-This is an ingestion service with mock provider payloads and fixtures. OAuth is
-stubbed: there is no real token exchange and no outbound network. The point is
-the ingestion path (ack-fast, durable, idempotent, normalized), which is the
-part that is hard to get right and the same regardless of which providers you
-wire up for real.
+This is an ingestion reference with synthetic payloads and fixtures. OAuth is
+simulated: there is no real token exchange and no outbound network. It proves
+the local queue, dedupe transaction, and normalized storage mechanics. It does
+not prove real provider schemas, signatures, authorization, tenant isolation,
+privacy controls, retention, deletion, or production operations.

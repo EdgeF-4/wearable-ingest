@@ -1,8 +1,8 @@
 """Provider registry.
 
-Each provider module knows how to read its own webhook payload: the user id,
-the event id (the dedupe key), and, from P3 on, how to normalize the payload
-into the common schema.
+Each provider module knows how to read its own fixture payload: the user id,
+the event id (the dedupe key), and how to normalize the payload into the common
+schema.
 """
 
 from __future__ import annotations

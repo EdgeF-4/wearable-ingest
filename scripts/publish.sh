@@ -12,6 +12,10 @@
 #
 set -euo pipefail
 
+echo "disabled: public release is owner-controlled" >&2
+echo "run the test suite and review branch diff manually" >&2
+exit 2
+
 OWNER="EdgeF-4"
 REPO="wearable-ingest"
 DESCRIPTION="Wearable data ingestion: ack-fast webhook, durable queue, idempotent worker, multi-provider normalizer to one common schema."
