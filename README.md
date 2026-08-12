@@ -1,14 +1,13 @@
-<div align="center">
-
 # wearable-ingest
 
-**Ack-fast, durable, idempotent webhook ingestion for Garmin, Oura, and Whoop data.**
+I built this to demonstrate the part of wearable integrations that tends to
+fail under real delivery pressure: acknowledge webhooks quickly, retain them
+durably, process them outside the request, and make retries harmless.
 
-![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB)
-![Core dependencies](https://img.shields.io/badge/core%20dependencies-none-22c55e)
-![License](https://img.shields.io/badge/license-MIT-blue)
-
-</div>
+In 30 seconds: Garmin, Oura, and Whoop-shaped fixtures enter one durable queue;
+a worker deduplicates each provider event and writes a common metric schema;
+the read endpoint exposes the normalized result. The default path is synthetic,
+offline, and standard-library-only.
 
 `wearable-ingest` accepts provider webhooks, acknowledges them before doing
 expensive work, and normalizes health measurements into one queryable schema.
@@ -35,15 +34,20 @@ This service separates those concerns:
 
 ## What it does
 
-```mermaid
-flowchart LR
-    P[Garmin / Oura / Whoop] -->|POST webhook| R[Receiver]
-    R -->|200 accepted| P
-    R --> Q[(Durable queue)]
-    Q --> W[Worker]
-    W --> D[(Processed-event dedupe)]
-    W --> M[(Normalized metrics)]
-    M --> A[GET /metrics]
+```text
+Garmin / Oura / Whoop payload
+              |
+              v
+       webhook receiver -----> immediate 200
+              |
+              v
+         durable queue
+              |
+              v
+            worker -----> processed-event dedupe
+              |
+              v
+      normalized metrics -----> GET /metrics
 ```
 
 The receiver and worker are separate processes over the same store. SQLite is
@@ -55,8 +59,6 @@ the zero-dependency local default; Postgres adds concurrent worker claims with
 Requirements: Python 3.10+.
 
 ```bash
-git clone https://github.com/EdgeF-4/wearable-ingest.git
-cd wearable-ingest
 python3 -m unittest discover -s tests -t .
 ```
 
@@ -190,6 +192,18 @@ python3 -m unittest discover -s tests -t .
 The suite covers ack-fast behavior, durable queue processing, replay
 idempotency, all three provider normalizers, read filters, and the Postgres
 dialect. It runs offline without a database container.
+
+## Honest limitations
+
+- OAuth and token exchange are explicit local stubs. No real provider account,
+  consent flow, webhook registration, or token refresh is implemented.
+- The receiver identifies fixture events but does not verify production webhook
+  signatures or apply a deployment-grade request authentication policy.
+- The project does not claim healthcare compliance. Encryption policy, tenant
+  isolation, retention controls, audit logging, and incident operations remain
+  deployment responsibilities.
+- Postgres SQL behavior is covered without launching a live Postgres service;
+  the default executable test path uses SQLite.
 
 ## Project layout
 
