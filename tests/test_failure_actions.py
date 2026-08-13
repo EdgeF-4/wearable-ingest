@@ -62,6 +62,19 @@ class TestSmokeFailureActions(unittest.TestCase):
                 smoke.request_json("http://127.0.0.1:18080/healthz")
         self.assertIn("start both the receiver and worker", str(caught.exception))
 
+    def test_dropped_connection_names_the_recovery_action(self):
+        with mock.patch.object(
+            smoke.urllib.request,
+            "urlopen",
+            side_effect=ConnectionResetError("peer reset"),
+        ):
+            with self.assertRaises(smoke.SmokeFailure) as caught:
+                smoke.request_json("http://127.0.0.1:18080/healthz")
+        message = str(caught.exception)
+        self.assertIn("ConnectionResetError", message)
+        self.assertIn("Next:", message)
+        self.assertIn("inspect the receiver output", message)
+
 
 class TestWorkerFailureActions(unittest.TestCase):
     def test_bad_job_is_marked_failed_with_redelivery_action(self):

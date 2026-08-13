@@ -59,6 +59,11 @@ def request_json(request: str | urllib.request.Request) -> dict:
             f"request to {url} timed out.",
             "check the receiver and worker output, then retry after they are ready.",
         )
+    except OSError as exc:
+        fail(
+            f"connection to {url} ended before a valid response ({type(exc).__name__}).",
+            "inspect the receiver output, restore the service, then rerun this command.",
+        )
     except ValueError:
         fail(
             f"base URL {url!r} is invalid.",
